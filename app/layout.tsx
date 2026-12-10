@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { SessionProvider } from "@/components/SessionProvider";
+import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +16,14 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        <SessionProvider>
+          <div className="page">
+            <SiteHeader />
+            {children}
+          </div>
+        </SessionProvider>
+      </body>
     </html>
   );
 }

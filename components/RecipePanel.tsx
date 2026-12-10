@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AuthDialog from "./AuthDialog";
 import RecipeDetail from "./RecipeDetail";
 import RecipeOptionsPanel from "./RecipeOptionsPanel";
+import { useRecipeSaver } from "./useRecipeSaver";
 import {
   excludeTerms,
   LIMITS,
@@ -39,6 +41,7 @@ export default function RecipePanel({
   const seenTitlesRef = useRef<string[]>([]); // "다시 추천" 시 중복을 피할 이전 제목들
   const abortRef = useRef<AbortController | null>(null);
   const statusRef = useRef<HTMLDivElement>(null); // 진행 상황 안내 영역 (항상 렌더)
+  const saver = useRecipeSaver(ingredients);
 
   // 언마운트 시 진행 중인 요청 취소
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -234,16 +237,55 @@ export default function RecipePanel({
       <RecipeDetail
         recipe={selected}
         onClose={() => setSelected(null)}
-        onRegenerate={() => {
-          // 모달이 닫히면 포커스가 돌아갈 카드가 스켈레톤으로 사라지므로, 진행 안내로 옮긴다
-          setSelected(null);
-          void generate();
-          requestAnimationFrame(() => statusRef.current?.focus());
-        }}
-        onEditIngredients={() => {
-          setSelected(null);
-          onEditIngredients();
-        }}
+        actions={
+          selected && (
+            <>
+              {saver.messageFor(selected) && (
+                <p className={saver.messageFor(selected)?.kind === "error" ? "alert save-msg" : "notice save-msg"} role="status">
+                  {saver.messageFor(selected)?.text}
+                </p>
+              )}
+              <button
+                type="button"
+                className={`btn ${saver.isSaved(selected) ? "btn-saved" : "btn-ghost"}`}
+                aria-pressed={saver.isSaved(selected)}
+                disabled={saver.isBusy(selected)}
+                onClick={() => saver.toggle(selected)}
+              >
+                {saver.isSaved(selected) ? "★ 저장됨" : "☆ 저장"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setSelected(null);
+                  onEditIngredients();
+                }}
+              >
+                재료 수정
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  // 모달이 닫히면 포커스가 돌아갈 카드가 스켈레톤으로 사라지므로, 진행 안내로 옮긴다
+                  setSelected(null);
+                  void generate();
+                  requestAnimationFrame(() => statusRef.current?.focus());
+                }}
+              >
+                다시 추천
+              </button>
+            </>
+          )
+        }
+      />
+
+      <AuthDialog
+        open={saver.pendingLogin !== null}
+        notice="레시피를 저장하려면 로그인해 주세요. 로그인하면 바로 저장돼요."
+        onClose={saver.cancelLogin}
+        onSuccess={saver.onLoggedIn}
       />
     </div>
   );

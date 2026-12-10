@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ImageUploader from "./ImageUploader";
 import IngredientEditor from "./IngredientEditor";
 import RecipePanel from "./RecipePanel";
+import { useSession } from "./SessionProvider";
 import { resizeImage } from "@/lib/resizeImage";
-import type { Ingredient } from "@/lib/ingredients";
-import { DEFAULT_OPTIONS, type RecipeOptions } from "@/lib/recipes";
+import { ingredientKey, type Ingredient } from "@/lib/ingredients";
+import type { Profile } from "@/lib/profile";
+import { DEFAULT_OPTIONS, LIMITS, type RecipeOptions } from "@/lib/recipes";
 
 type Phase = "empty" | "selected" | "recognizing" | "editing" | "confirmed";
 
@@ -23,8 +25,46 @@ export default function FridgeApp() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [recognizeError, setRecognizeError] = useState<string | null>(null);
-  // 추천 옵션은 재료가 바뀌어도 유지한다 (Step 3에서 프로필 값으로 초기화 예정)
+  // 추천 옵션은 재료가 바뀌어도 유지한다. 로그인하면 프로필 값을 기본값으로 채운다.
   const [recipeOptions, setRecipeOptions] = useState<RecipeOptions>(DEFAULT_OPTIONS);
+  const { profile } = useSession();
+  // 사용자가 옵션을 직접 바꿨는지. 바꿨다면 프로필 값으로 조용히 덮어쓰지 않는다.
+  const optionsTouchedRef = useRef(false);
+  // 마지막으로 적용·확인한 프로필과, 그때 넣은 알레르기 (프로필에서 지운 알레르기를 빼기 위해)
+  const seenProfileRef = useRef<string | null>(null);
+  const appliedAllergiesRef = useRef<string[]>([]);
+  const [profileOffer, setProfileOffer] = useState(false);
+
+  const applyProfile = useCallback((p: Profile) => {
+    const previous = new Set(appliedAllergiesRef.current.map(ingredientKey));
+    setRecipeOptions((o) => {
+      const manual = o.exclude.filter((x) => !previous.has(ingredientKey(x)));
+      const merged = [...p.allergies, ...manual].filter(
+        (x, i, all) => all.findIndex((y) => ingredientKey(y) === ingredientKey(x)) === i,
+      );
+      return { ...o, servings: p.default_servings, exclude: merged.slice(0, LIMITS.exclude), diet: p.diet_tags };
+    });
+    appliedAllergiesRef.current = p.allergies;
+    optionsTouchedRef.current = false;
+    setProfileOffer(false);
+  }, []);
+
+  // 프로필(알레르기·식단 선호·기본 인원수)을 옵션 기본값으로 넣는다.
+  // - 사용자가 아직 옵션을 건드리지 않았으면 바로 적용
+  // - 이미 바꿨다면(예: 추천을 받다가 로그인 모달로 로그인) 덮어쓰지 않고 "프로필 값 적용"을 제안
+  useEffect(() => {
+    if (!profile) return;
+    const signature = JSON.stringify(profile);
+    if (seenProfileRef.current === signature) return;
+    seenProfileRef.current = signature;
+    if (optionsTouchedRef.current) setProfileOffer(true);
+    else applyProfile(profile);
+  }, [profile, applyProfile]);
+
+  const changeOptions = useCallback((next: RecipeOptions) => {
+    optionsTouchedRef.current = true;
+    setRecipeOptions(next);
+  }, []);
   const abortRef = useRef<AbortController | null>(null);
   const selectTokenRef = useRef(0);
   const ingredientSectionRef = useRef<HTMLElement>(null);
@@ -143,15 +183,6 @@ export default function FridgeApp() {
   const recipePanelKey = ingredients.map((i) => i.name).join("|");
 
   return (
-    <div className="page">
-      <header className="header">
-        <h1 className="logo">
-          <span aria-hidden>🧊</span> 냉장고 레시피
-        </h1>
-        {/* Step 3: 로그인 / 프로필 버튼 자리 */}
-        <div className="header-slot" aria-hidden />
-      </header>
-
       <main className="main">
         <p className="intro">
           냉장고 사진을 올리면 AI가 재료를 찾아줘요. 틀린 재료는 고치고, 빠진 재료는 추가해 주세요.
@@ -249,16 +280,32 @@ export default function FridgeApp() {
           <h2 id="recipe-title" className="card-title">
             <span className="step">3</span> 레시피 추천
           </h2>
+          {profileOffer && profile && (
+            <div className="notice profile-offer" role="status">
+              <span>
+                프로필 기본값({profile.default_servings}인분
+                {profile.allergies.length > 0 && ` · 제외 ${profile.allergies.join(", ")}`}
+                {profile.diet_tags.length > 0 && ` · ${profile.diet_tags.join(", ")}`})이 있어요. 지금 옵션은 그대로 뒀어요.
+              </span>
+              <span className="profile-offer-actions">
+                <button type="button" className="btn btn-sm" onClick={() => applyProfile(profile)}>
+                  프로필 값 적용
+                </button>
+                <button type="button" className="link-btn" onClick={() => setProfileOffer(false)}>
+                  닫기
+                </button>
+              </span>
+            </div>
+          )}
           <RecipePanel
             key={recipePanelKey}
             ingredients={confirmedNames}
             confirmed={phase === "confirmed"}
             options={recipeOptions}
-            onOptionsChange={setRecipeOptions}
+            onOptionsChange={changeOptions}
             onEditIngredients={editIngredients}
           />
         </section>
       </main>
-    </div>
   );
 }

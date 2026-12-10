@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ingredientKey, MAX_NAME_LENGTH, normalizeName } from "@/lib/ingredients";
+import DietTagPicker from "./DietTagPicker";
+import TagInput from "./TagInput";
 import {
   DIFFICULTIES,
   LIMITS,
@@ -18,37 +18,15 @@ interface Props {
 }
 
 export default function RecipeOptionsPanel({ value, disabled, onChange }: Props) {
-  const [excludeInput, setExcludeInput] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-
   const set = <K extends keyof RecipeOptions>(key: K, v: RecipeOptions[K]) =>
     onChange({ ...value, [key]: v });
-
-  function addExclude(e: FormEvent) {
-    e.preventDefault();
-    const name = normalizeName(excludeInput);
-    if (!name) {
-      setMessage("제외할 재료 이름을 입력해 주세요.");
-      return;
-    }
-    if (value.exclude.some((x) => ingredientKey(x) === ingredientKey(name))) {
-      setMessage(`"${name}"은(는) 이미 제외 목록에 있어요.`);
-      return;
-    }
-    if (value.exclude.length >= LIMITS.exclude) {
-      setMessage(`제외 재료는 최대 ${LIMITS.exclude}개까지 넣을 수 있어요.`);
-      return;
-    }
-    set("exclude", [...value.exclude, name]);
-    setExcludeInput("");
-    setMessage(null);
-  }
 
   const summary = [
     `${value.servings}인분`,
     value.maxMinutes ? `${value.maxMinutes}분 이내` : "시간 제한 없음",
     value.difficulty ?? "난이도 상관없음",
     value.exclude.length ? `제외 ${value.exclude.length}개` : null,
+    value.diet.length ? value.diet.join("·") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -109,58 +87,18 @@ export default function RecipeOptionsPanel({ value, disabled, onChange }: Props)
           </select>
         </label>
 
-        <div className="option option-wide">
-          <span id="exclude-label">제외할 재료 · 알레르기</span>
-          {value.exclude.length > 0 && (
-            <ul className="chips" aria-labelledby="exclude-label">
-              {value.exclude.map((name) => (
-                <li key={ingredientKey(name)} className="chip chip-exclude">
-                  <span className="chip-text">{name}</span>
-                  <button
-                    type="button"
-                    className="chip-remove"
-                    aria-label={`${name} 제외 해제`}
-                    onClick={() =>
-                      set(
-                        "exclude",
-                        value.exclude.filter((x) => x !== name),
-                      )
-                    }
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form className="add-form" onSubmit={addExclude}>
-            <input
-              value={excludeInput}
-              maxLength={MAX_NAME_LENGTH}
-              placeholder="예: 땅콩, 새우"
-              aria-label="제외할 재료 이름"
-              onChange={(e) => {
-                setExcludeInput(e.target.value);
-                if (message) setMessage(null);
-              }}
-              onKeyDown={(e) => {
-                // 한글 조합 중 Enter로 폼이 두 번 제출되는 것 방지
-                if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
-              }}
-            />
-            <button type="submit" className="btn">
-              제외
-            </button>
-          </form>
-          {message && (
-            <p className="field-error" role="alert">
-              {message}
-            </p>
-          )}
-          <p className="muted small">
-            제외한 재료는 레시피의 재료·양념·조리 과정 어디에도 쓰이지 않아요. 보유 재료 목록에 있어도 추천에서 빠져요.
-          </p>
-        </div>
+        <TagInput
+          label="제외할 재료 · 알레르기"
+          items={value.exclude}
+          max={LIMITS.exclude}
+          placeholder="예: 땅콩, 새우"
+          addLabel="제외"
+          disabled={disabled}
+          onChange={(next) => set("exclude", next)}
+          hint="제외한 재료는 레시피의 재료·양념·조리 과정 어디에도 쓰이지 않아요. 보유 재료 목록에 있어도 추천에서 빠져요."
+        />
+
+        <DietTagPicker value={value.diet} disabled={disabled} onChange={(next) => set("diet", next)} />
       </fieldset>
     </details>
   );

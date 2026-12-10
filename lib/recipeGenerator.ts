@@ -18,6 +18,7 @@ const SYSTEM = `너는 한국 가정식에 익숙한 요리 도우미야.
 - 기본 양념은 다음 목록에 있는 것만 해당해: 소금, 후추, 설탕, 식용유, 간장, 참기름, 들기름, 식초, 다진 마늘, 깨, 고춧가루, 올리고당, 물엿, 물.
   이것들은 있다고 가정하고 "seasonings"에만 적어. 목록에 없는 소스·장류(굴소스, 고추장, 된장, 맛술 등)는 재료로 보고 ingredients_need에 적어.
 - 제외 재료(알레르기 포함)는 재료, 양념, 조리 과정 어디에도 절대 사용하지 마.
+- 식단 선호(예: 채식, 저염, 매운맛 제외)가 있으면 모든 레시피가 그 조건을 지키게 해.
 - 이전에 추천한 제목과 같거나 거의 같은 요리는 추천하지 마.
 - 모든 텍스트는 한국어로 쓴다.
 - 조리 단계는 한 단계에 한 동작씩, 번호 없이 문장으로 쓴다.
@@ -35,6 +36,7 @@ function buildUserPrompt(req: RecipeRequest): string {
     최대_조리시간_분: options.maxMinutes ?? "제한 없음",
     난이도: options.difficulty ?? "상관없음",
     제외_재료: options.exclude,
+    식단_선호: options.diet,
     이전_추천_제목: req.exclude_titles,
   };
   return `<data>

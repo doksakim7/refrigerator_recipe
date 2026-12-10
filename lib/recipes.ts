@@ -7,6 +7,17 @@ export type Difficulty = (typeof DIFFICULTIES)[number];
 export const TIME_LIMITS = [15, 30, 60] as const;
 export type TimeLimit = (typeof TIME_LIMITS)[number];
 
+/** 식단 선호 태그. 자유 입력은 프롬프트 주입 통로가 되므로 정해진 목록에서만 고른다. */
+export const DIET_TAGS = [
+  "채식", "비건", "저염", "저당", "저탄수화물", "고단백", "매운맛 제외", "글루텐 프리", "유제품 제외",
+] as const;
+export type DietTag = (typeof DIET_TAGS)[number];
+
+export function cleanDietTags(value: unknown): DietTag[] {
+  if (!Array.isArray(value)) return [];
+  return DIET_TAGS.filter((t) => value.includes(t));
+}
+
 /**
  * 추천 옵션. Step 3에서 프로필(알레르기·기본 인원수)을 기본값으로 주입할 수 있게
  * 재료 목록과 분리된 구조로 둔다.
@@ -16,6 +27,7 @@ export interface RecipeOptions {
   maxMinutes: TimeLimit | null; // null = 제한 없음
   difficulty: Difficulty | null; // null = 상관없음
   exclude: string[]; // 제외할 재료·알레르기
+  diet: DietTag[]; // 식단 선호
 }
 
 export const DEFAULT_OPTIONS: RecipeOptions = {
@@ -23,6 +35,7 @@ export const DEFAULT_OPTIONS: RecipeOptions = {
   maxMinutes: null,
   difficulty: null,
   exclude: [],
+  diet: [],
 };
 
 export interface RecipeIngredient {
@@ -158,7 +171,7 @@ function cleanText(value: unknown, max: number): string {
 }
 
 /** 이름 목록 정리: 정규화, 빈 값·중복 제거, 개수 제한 */
-function cleanNames(list: unknown, max: number): string[] {
+export function cleanNames(list: unknown, max: number): string[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
@@ -215,7 +228,8 @@ export function parseRecipeRequest(body: unknown): RecipeRequest | string {
         .slice(-LIMITS.excludeTitles)
     : [];
 
-  return { ingredients, options: { servings, maxMinutes, difficulty, exclude }, exclude_titles };
+  const diet = cleanDietTags(o.diet);
+  return { ingredients, options: { servings, maxMinutes, difficulty, exclude, diet }, exclude_titles };
 }
 
 function toIngredientList(value: unknown): RecipeIngredient[] {
@@ -335,4 +349,39 @@ export function validateRecipes(text: string, req: RecipeRequest): Recipe[] | nu
     (a, b) =>
       a.ingredients_need.length - b.ingredients_need.length || a.time_minutes - b.time_minutes,
   );
+}
+
+/**
+ * 저장 요청으로 들어온 레시피를 정리한다. (Step 3)
+ * 클라이언트가 보낸 값이므로 타입·길이를 다시 검사하고, 분류는 그대로 둔다.
+ * 형식이 맞지 않으면 null.
+ */
+export function sanitizeSavedRecipe(value: unknown): Recipe | null {
+  if (!value || typeof value !== "object") return null;
+  const r = value as Record<string, unknown>;
+  const title = normalizeName(cleanText(r.title, LIMITS.titleLength));
+  const steps = (Array.isArray(r.steps) ? r.steps : [])
+    .map((s) => cleanText(s, LIMITS.stepLength))
+    .filter(Boolean)
+    .slice(0, LIMITS.steps);
+  const time = Math.round(Number(r.time_minutes));
+  const servings = Math.round(Number(r.servings));
+  if (!title || steps.length === 0) return null;
+  if (!Number.isFinite(time) || time <= 0 || time > 600) return null;
+  if (!Number.isInteger(servings) || servings < 1 || servings > 6) return null;
+  const difficulty = (DIFFICULTIES as readonly string[]).includes(String(r.difficulty))
+    ? (r.difficulty as Difficulty)
+    : null;
+  if (!difficulty) return null;
+  return {
+    title,
+    summary: cleanText(r.summary, LIMITS.summaryLength),
+    time_minutes: time,
+    difficulty,
+    servings,
+    ingredients_have: toIngredientList(r.ingredients_have),
+    ingredients_need: toIngredientList(r.ingredients_need),
+    seasonings: cleanNames(r.seasonings, LIMITS.seasonings),
+    steps,
+  };
 }
