@@ -3,6 +3,8 @@
 냉장고 사진을 올리면 AI가 재료를 찾아주고, 그 재료로 만들 수 있는 레시피를 추천해 주는 웹 앱입니다.
 로그인하면 알레르기·식단 선호를 프로필에 저장해 추천에 자동으로 반영하고, 마음에 드는 레시피를 보관할 수 있습니다.
 
+🔗 **배포 주소: https://refrigerator-recipe-five.vercel.app** (Vercel)
+
 ## 주요 기능
 
 **1단계 · 재료 인식**
@@ -86,6 +88,21 @@ http://127.0.0.1:3000 에서 열립니다. 개발 서버는 기본적으로 이 
 | `npm run build` | 프로덕션 빌드 |
 | `npm run start` | 프로덕션 서버 (127.0.0.1) |
 
+## 배포 (Vercel)
+
+이 저장소를 Vercel에 연결하면 `npm run build`로 빌드됩니다. 배포할 때는 아래 설정을 추가로 확인하세요.
+
+1. **Environment Variables** (Vercel 프로젝트 → Settings → Environment Variables)
+   - `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`
+   - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+   - `APP_ORIGIN=https://refrigerator-recipe-five.vercel.app` — 배포 환경에서는 필수입니다. 없으면 가입 확인 메일 복귀(`/auth/callback`)가 실패합니다.
+   - `TRUST_PROXY=true` — Vercel이 넣어 주는 `X-Forwarded-For`로 접속자를 구분해 요청 제한을 겁니다.
+   - 환경변수를 추가하거나 바꾼 뒤에는 **Redeploy**해야 적용됩니다.
+2. **Supabase Redirect URLs**에 `https://refrigerator-recipe-five.vercel.app/auth/callback`을 추가하고, **Site URL**도 배포 주소로 맞춥니다.
+3. secret 키(`SUPABASE_SERVICE_ROLE_KEY`)와 OpenRouter 키는 `NEXT_PUBLIC_` 접두사 없이 넣습니다. 접두사가 붙으면 브라우저 번들에 포함됩니다.
+
+**서버리스 환경의 한계:** 요청 제한은 메모리 기반이라 Vercel 함수 인스턴스마다 따로 셉니다. 따라서 엄격한 제한은 아닙니다. 필요하면 Redis 같은 공유 저장소로 옮겨야 합니다.
+
 ## 프로젝트 구조
 
 ```text
@@ -126,7 +143,7 @@ PRD_Step1~3.md            단계별 요구사항과 구현 기록
 ## 알려진 한계
 
 - 무료 모델이라 응답 시간 편차가 큽니다. 레시피 생성은 보통 25~50초, 최대 90초 걸립니다.
-- 요청 제한은 메모리 기반이라 서버를 재시작하면 초기화되고, 서버가 여러 대이면 서버마다 따로 셉니다.
+- 요청 제한은 메모리 기반이라 서버를 재시작하면 초기화되고, 서버(또는 Vercel 함수 인스턴스)가 여러 개이면 각각 따로 셉니다.
 - "다시 추천"은 같은 제목만 걸러냅니다. 이름만 다른 비슷한 요리는 다시 나올 수 있습니다.
 - 한 글자짜리 제외어는 넉넉하게 걸러서, 관련 없는 재료까지 빠질 수 있습니다. (예: "배"를 제외하면 "배추"도 빠짐) 자세한 판정 규칙은 [PRD_Step2.md](PRD_Step2.md)에 있습니다.
 
