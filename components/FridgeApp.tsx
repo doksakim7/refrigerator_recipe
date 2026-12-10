@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import ImageUploader from "./ImageUploader";
 import IngredientEditor from "./IngredientEditor";
+import RecipePanel from "./RecipePanel";
 import { resizeImage } from "@/lib/resizeImage";
 import type { Ingredient } from "@/lib/ingredients";
+import { DEFAULT_OPTIONS, type RecipeOptions } from "@/lib/recipes";
 
 type Phase = "empty" | "selected" | "recognizing" | "editing" | "confirmed";
 
@@ -21,8 +23,11 @@ export default function FridgeApp() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [recognizeError, setRecognizeError] = useState<string | null>(null);
+  // 추천 옵션은 재료가 바뀌어도 유지한다 (Step 3에서 프로필 값으로 초기화 예정)
+  const [recipeOptions, setRecipeOptions] = useState<RecipeOptions>(DEFAULT_OPTIONS);
   const abortRef = useRef<AbortController | null>(null);
   const selectTokenRef = useRef(0);
+  const ingredientSectionRef = useRef<HTMLElement>(null);
 
   // 미리보기 blob URL 정리
   useEffect(() => {
@@ -126,8 +131,16 @@ export default function FridgeApp() {
     }
   }
 
+  function editIngredients() {
+    setPhase("editing");
+    ingredientSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   const busy = phase === "recognizing";
   const showEditor = phase === "editing" || phase === "confirmed";
+  const confirmedNames = phase === "confirmed" ? ingredients.map((i) => i.name) : [];
+  // 확정된 재료 구성이 바뀌면 레시피 패널을 새로 만들어 이전 추천 결과를 비운다
+  const recipePanelKey = ingredients.map((i) => i.name).join("|");
 
   return (
     <div className="page">
@@ -165,7 +178,12 @@ export default function FridgeApp() {
             )}
           </section>
 
-          <section className="card" aria-labelledby="ingredient-title" aria-busy={busy}>
+          <section
+            ref={ingredientSectionRef}
+            className="card"
+            aria-labelledby="ingredient-title"
+            aria-busy={busy}
+          >
             <h2 id="ingredient-title" className="card-title">
               <span className="step">2</span> 재료 목록
             </h2>
@@ -227,21 +245,18 @@ export default function FridgeApp() {
           </section>
         </div>
 
-        {/* Step 2: 레시피 추천 결과 자리 */}
         <section className="card recipe-slot" aria-labelledby="recipe-title">
           <h2 id="recipe-title" className="card-title">
             <span className="step">3</span> 레시피 추천
           </h2>
-          {phase === "confirmed" ? (
-            <p>
-              재료 <strong>{ingredients.length}개</strong>가 확정됐어요:{" "}
-              {ingredients.map((i) => i.name).join(", ")}
-              <br />
-              <span className="muted">레시피 추천은 다음 단계(Step 2)에서 연결돼요.</span>
-            </p>
-          ) : (
-            <p className="muted">재료를 확정하면 여기에서 레시피를 추천받을 수 있어요.</p>
-          )}
+          <RecipePanel
+            key={recipePanelKey}
+            ingredients={confirmedNames}
+            confirmed={phase === "confirmed"}
+            options={recipeOptions}
+            onOptionsChange={setRecipeOptions}
+            onEditIngredients={editIngredients}
+          />
         </section>
       </main>
     </div>

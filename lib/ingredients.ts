@@ -38,6 +38,20 @@ export function normalizeName(raw: string): string {
   return SYNONYMS[ingredientKey(cleaned)] ?? cleaned;
 }
 
+/**
+ * 같은 재료를 가리키는 모든 이름의 비교용 키 (예: "계란" → 계란, 달걀, 계란류, egg, eggs).
+ * 제외·알레르기 검사에서 동의어로 빠져나가는 것을 막는 데 쓴다.
+ */
+export function aliasKeysOf(name: string): string[] {
+  const canonical = normalizeName(name);
+  const keys = new Set([ingredientKey(canonical), ingredientKey(name)]);
+  for (const [alias, target] of Object.entries(SYNONYMS)) {
+    if (target === canonical) keys.add(ingredientKey(alias));
+  }
+  keys.delete("");
+  return [...keys];
+}
+
 const RANK: Record<Confidence, number> = { high: 3, medium: 2, low: 1 };
 
 function toConfidence(value: unknown): Confidence {

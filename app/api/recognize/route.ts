@@ -1,6 +1,7 @@
 import { sniffImageType } from "@/lib/imageType";
-import { recognizeIngredients, RecognizeError } from "@/lib/openrouter";
+import { AiError } from "@/lib/openrouter";
 import { checkRateLimit, clientIdFrom } from "@/lib/rateLimit";
+import { recognizeIngredients } from "@/lib/recognize";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 10 * 1024 * 1024; // 이미지 10MB
@@ -12,7 +13,7 @@ function errorJson(message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const limit = checkRateLimit(clientIdFrom(request.headers));
+  const limit = checkRateLimit(`recognize:${clientIdFrom(request.headers)}`);
   if (!limit.ok) {
     return errorJson(
       limit.scope === "global"
@@ -62,10 +63,11 @@ export async function POST(request: Request) {
   const dataUrl = `data:${realType};base64,${Buffer.from(bytes).toString("base64")}`;
 
   try {
-    const ingredients = await recognizeIngredients(dataUrl);
+    const ingredients = await recognizeIngredients(dataUrl, request.signal);
     return Response.json({ ingredients });
   } catch (err) {
-    if (err instanceof RecognizeError) {
+    if (err instanceof AiError) {
+      if (err.status === 499) console.info("[recognize] 클라이언트가 요청을 취소해 AI 호출을 중단함");
       return errorJson(err.message, err.status);
     }
     console.error("[recognize] 예기치 않은 오류", err instanceof Error ? err.name : "unknown");
